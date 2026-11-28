@@ -17,6 +17,8 @@ public final class ProjectionConfig {
     public static int frameCount = 24;
     /** Скорость движения во время скилла 2 (5..50 блоков в секунду). */
     public static int skill2Speed = 20;
+    /** Скорость проклятого полёта (блоков в секунду, 5..60). */
+    public static int flightSpeed = 25;
     /** Пауза между запомненными ударами при выпуске (тики, 2..20). 10 тиков = неуязвимость цели после удара. */
     public static int hitInterval = 10;
 
@@ -26,6 +28,7 @@ public final class ProjectionConfig {
         int maxSpeed = 100;
         int frameCount = 24;
         int skill2Speed = 20;
+        int flightSpeed = 25;
         int hitInterval = 10;
     }
 
@@ -45,6 +48,7 @@ public final class ProjectionConfig {
                 maxSpeed = clamp(d.maxSpeed, 10, 100);
                 frameCount = clamp(d.frameCount, 4, 24);
                 skill2Speed = clamp(d.skill2Speed, 5, 50);
+                flightSpeed = clamp(d.flightSpeed, 5, 60);
                 hitInterval = clamp(d.hitInterval, 2, 20);
             }
         } catch (Exception e) {
@@ -57,6 +61,7 @@ public final class ProjectionConfig {
         d.maxSpeed = maxSpeed;
         d.frameCount = frameCount;
         d.skill2Speed = skill2Speed;
+        d.flightSpeed = flightSpeed;
         d.hitInterval = hitInterval;
         try {
             Files.writeString(path(), GSON.toJson(d));

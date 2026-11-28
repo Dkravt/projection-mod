@@ -114,6 +114,12 @@ public final class FramesRenderer {
         matrices.push();
         matrices.translate(f.pos.x - cam.x, f.pos.y - cam.y, f.pos.z - cam.z);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-f.bodyYaw));
+        if (f.swim) {
+            // Поза плавания (проклятый полёт): тело лежит горизонтально, голова вперёд, наклон по взгляду
+            matrices.translate(0.0, 0.3, 0.0);
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(90f + f.pitch));
+            matrices.translate(0.0, -1.0, 0.0);
+        }
 
         int alpha = a(0.34f * fade);
         float swing = (float) Math.sin(f.phase * 0.9f) * 38f; // как бежит: руки и ноги в противофазе

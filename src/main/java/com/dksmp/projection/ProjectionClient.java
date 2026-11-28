@@ -4,19 +4,24 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.Entity;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.fluid.FluidState;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.particle.BlockStateParticleEffect;
+import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.tag.FluidTags;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
@@ -25,21 +30,26 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.Random;
 
 public class ProjectionClient implements ClientModInitializer {
 
     private static KeyBinding skill1Key;
     private static KeyBinding skill2Key;
+    private static KeyBinding skill3Key;
+    private static final Random RNG = new Random();
 
     @Override
     public void onInitializeClient() {
         ProjectionConfig.load();
 
-        // Z: скилл 1, X: скилл 2 (меняются в настройках управления, категория Projection Sorcery)
+        // Z: скилл 1, X: скилл 2, C: скилл 3 (меняются в настройках управления, категория Projection Sorcery)
         skill1Key = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.projection.skill1", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_Z, "category.projection"));
         skill2Key = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.projection.skill2", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_X, "category.projection"));
+        skill3Key = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.projection.skill3", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "category.projection"));
 
         // Скорость выставляем В НАЧАЛЕ тика, до движения игрока, а кадры и счётчики считаем в конце
         ClientTickEvents.START_CLIENT_TICK.register(ProjectionClient::onStartTick);
@@ -57,29 +67,41 @@ public class ProjectionClient implements ClientModInitializer {
             return;
         }
 
+        // Проклятая энергия восстанавливается сама: 1 единица в секунду
+        ProjectionState.energy = Math.min(ProjectionState.MAX_ENERGY,
+                ProjectionState.energy + ProjectionState.REGEN_PER_TICK);
+        if (ProjectionState.noEnergyTicks > 0) ProjectionState.noEnergyTicks--;
+
         while (skill1Key.wasPressed()) {
-            toggleSkill1(player);
+            toggleSkill1(client, player);
         }
         while (skill2Key.wasPressed()) {
             if (ProjectionState.skill2Active) {
                 stopSkill2(client);
-            } else {
+            } else if (!ProjectionState.flightActive && ProjectionState.tryPay(ProjectionState.COST_SKILL2)) {
                 startSkill2();
             }
+        }
+        while (skill3Key.wasPressed()) {
+            toggleFlight(player);
         }
 
         if (ProjectionState.chargeTicks > 0) ProjectionState.chargeTicks--;
         if (ProjectionState.flashTicks > 0) ProjectionState.flashTicks--;
 
         // Хождение по воде: когда скорость скилла от 30 блоков в секунду
-        double effective = ProjectionState.skill2Active
-                ? (ProjectionState.skill2Frozen ? 0.0 : ProjectionConfig.skill2Speed)
-                : (ProjectionState.active ? ProjectionState.speed : 0.0);
-        if (effective >= ProjectionState.WATER_WALK_SPEED) {
-            waterWalk(player, client.world);
+        if (!ProjectionState.flightActive) {
+            double effective = ProjectionState.skill2Active
+                    ? (ProjectionState.skill2Frozen ? 0.0 : ProjectionConfig.skill2Speed)
+                    : (ProjectionState.active ? ProjectionState.speed : 0.0);
+            if (effective >= ProjectionState.WATER_WALK_SPEED) {
+                waterWalk(player, client.world);
+            }
         }
 
-        if (ProjectionState.skill2Active) {
+        if (ProjectionState.flightActive) {
+            driveFlight(client, player);
+        } else if (ProjectionState.skill2Active) {
             driveSkill2(player);
         } else if (ProjectionState.active) {
             driveSkill1(player);
@@ -110,19 +132,29 @@ public class ProjectionClient implements ClientModInitializer {
         }
     }
 
-    private static void toggleSkill1(ClientPlayerEntity player) {
+    // ===================== СКИЛЛ 1 =====================
+
+    private static void toggleSkill1(MinecraftClient client, ClientPlayerEntity player) {
         if (ProjectionState.skill2Active) return; // во время скилла 2 скилл 1 не включается
-        ProjectionState.active = !ProjectionState.active;
+
         if (ProjectionState.active) {
-            // Включили в прыжке: заряд и разгон на 5 секунд, небольшой свет вокруг тебя
-            if (!player.isOnGround()) {
-                ProjectionState.chargeTicks = ProjectionState.CHARGE_SECONDS * 20;
-                ProjectionState.flashTicks = 8;
-                ProjectionState.speed = ProjectionConfig.maxSpeed * 0.5;
-            }
-        } else {
+            ProjectionState.active = false;
             ProjectionState.speed = 0.0;
             ProjectionState.chargeTicks = 0;
+            return;
+        }
+        if (!ProjectionState.tryPay(ProjectionState.COST_SKILL1)) return;
+
+        ProjectionState.active = true;
+        if (ProjectionState.flightActive) {
+            // В проклятом полёте: прирост скорости, ветер впереди и разбитое стекло
+            ProjectionState.speed = ProjectionConfig.flightSpeed;
+            glassBurst(client, player);
+        } else if (!player.isOnGround()) {
+            // Включили в прыжке: заряд и разгон на 5 секунд, небольшой свет вокруг тебя
+            ProjectionState.chargeTicks = ProjectionState.CHARGE_SECONDS * 20;
+            ProjectionState.flashTicks = 8;
+            ProjectionState.speed = ProjectionConfig.maxSpeed * 0.5;
         }
     }
 
@@ -155,7 +187,15 @@ public class ProjectionClient implements ClientModInitializer {
             ProjectionState.speed = Math.max(0.0, ProjectionState.speed - accel * 3.0);
         }
 
-        // Разогнался до 100 блоков в секунду: играет звук ggr (один раз за разгон)
+        checkMaxSpeedSound();
+
+        if (moving && ProjectionState.speed > ProjectionState.BASE_SPEED * 1.1) {
+            applyGroundVelocity(player, forward, sideways, ProjectionState.speed);
+        }
+    }
+
+    /** Разогнался до 100 блоков в секунду: играет звук ggr (один раз за разгон). */
+    private static void checkMaxSpeedSound() {
         boolean atTop = ProjectionState.speed >= ProjectionState.MAX_SPEED_SOUND_AT;
         if (atTop && !ProjectionState.maxSpeedReached
                 && ProjectionState.tickCounter - ProjectionState.lastMaxSoundTick >= 120) {
@@ -163,10 +203,6 @@ public class ProjectionClient implements ClientModInitializer {
             ProjectionState.lastMaxSoundTick = ProjectionState.tickCounter;
         }
         ProjectionState.maxSpeedReached = atTop;
-
-        if (moving && ProjectionState.speed > ProjectionState.BASE_SPEED * 1.1) {
-            applyGroundVelocity(player, forward, sideways, ProjectionState.speed);
-        }
     }
 
     private static void driveSkill2(ClientPlayerEntity player) {
@@ -196,6 +232,139 @@ public class ProjectionClient implements ClientModInitializer {
         double perTick = speed / 20.0;
         Vec3d vel = player.getVelocity();
         player.setVelocity(dx * perTick, vel.y, dz * perTick);
+    }
+
+    // ===================== СКИЛЛ 3: ПРОКЛЯТЫЙ ПОЛЁТ =====================
+
+    private static void toggleFlight(ClientPlayerEntity player) {
+        if (ProjectionState.flightActive) {
+            stopFlight(player);
+            return;
+        }
+        if (ProjectionState.skill2Active) return; // во время скилла 2 полёт не включается
+        if (!ProjectionState.tryPay(ProjectionState.COST_SKILL3)) return;
+
+        ProjectionState.active = false; // скилл 1 включается уже в полёте
+        ProjectionState.speed = 0.0;
+        ProjectionState.chargeTicks = 0;
+        ProjectionState.flightActive = true;
+        ProjectionState.flightFrames = 0;
+        player.setNoGravity(true);
+    }
+
+    private static void stopFlight(ClientPlayerEntity player) {
+        ProjectionState.flightActive = false;
+        ProjectionState.active = false;
+        ProjectionState.speed = 0.0;
+        player.setNoGravity(false);
+    }
+
+    /** Лететь туда, куда смотришь: вперёд, назад, в стороны, пробел вверх, присесть вниз. */
+    private static void driveFlight(MinecraftClient client, ClientPlayerEntity player) {
+        if (player.hasVehicle() || player.isFallFlying()) {
+            stopFlight(player);
+            return;
+        }
+        player.setNoGravity(true);
+        player.fallDistance = 0f;
+
+        float forward = player.input.movementForward;
+        float sideways = player.input.movementSideways;
+        boolean up = player.input.jumping;
+        boolean down = player.input.sneaking;
+        boolean moving = Math.abs(forward) > 0.01f || Math.abs(sideways) > 0.01f || up || down;
+
+        double speed = ProjectionConfig.flightSpeed;
+
+        // Скилл 1 в полёте: разгон до максимальной скорости
+        if (ProjectionState.active) {
+            double max = Math.max(ProjectionConfig.maxSpeed, ProjectionConfig.flightSpeed);
+            double accel = max / (ProjectionState.RAMP_SECONDS * 20.0);
+            if (moving) {
+                ProjectionState.speed = Math.min(max,
+                        Math.max(ProjectionState.speed, ProjectionConfig.flightSpeed) + accel);
+            } else {
+                ProjectionState.speed = Math.max(ProjectionConfig.flightSpeed, ProjectionState.speed - accel * 3.0);
+            }
+            speed = ProjectionState.speed;
+            checkMaxSpeedSound();
+            if (moving && speed >= ProjectionState.WATER_WALK_SPEED) {
+                spawnWind(client, player, speed);
+            }
+        }
+
+        if (!moving) {
+            player.setVelocity(Vec3d.ZERO);
+            return;
+        }
+
+        Vec3d look = player.getRotationVec(1.0f);
+        double yaw = Math.toRadians(player.getYaw());
+        Vec3d left = new Vec3d(Math.cos(yaw), 0.0, Math.sin(yaw));
+        Vec3d dir = look.multiply(forward).add(left.multiply(sideways))
+                .add(0.0, (up ? 1.0 : 0.0) - (down ? 1.0 : 0.0), 0.0);
+        if (dir.lengthSquared() < 1.0E-6) {
+            player.setVelocity(Vec3d.ZERO);
+            return;
+        }
+        player.setVelocity(dir.normalize().multiply(speed / 20.0));
+    }
+
+    /** Ветер впереди: облака и осколки стекла летят навстречу. */
+    private static void spawnWind(MinecraftClient client, ClientPlayerEntity player, double speed) {
+        ClientWorld world = client.world;
+        Vec3d look = player.getRotationVec(1.0f).normalize();
+        Vec3d right = look.crossProduct(new Vec3d(0.0, 1.0, 0.0));
+        if (right.lengthSquared() < 1.0E-4) right = new Vec3d(1.0, 0.0, 0.0);
+        right = right.normalize();
+        Vec3d up = right.crossProduct(look).normalize();
+        Vec3d center = player.getEyePos().add(look.multiply(3.0));
+        Vec3d back = look.multiply(-Math.min(2.5, speed / 20.0 * 0.6));
+
+        int clouds = (int) Math.min(10, 3 + speed / 15.0);
+        for (int i = 0; i < clouds; i++) {
+            double angle = RNG.nextDouble() * Math.PI * 2.0;
+            double radius = 0.7 + RNG.nextDouble() * 1.6;
+            Vec3d p = center.add(right.multiply(Math.cos(angle) * radius)).add(up.multiply(Math.sin(angle) * radius));
+            world.addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z, back.x, back.y, back.z);
+        }
+
+        BlockStateParticleEffect glass = new BlockStateParticleEffect(ParticleTypes.BLOCK, Blocks.GLASS.getDefaultState());
+        for (int i = 0; i < 2; i++) {
+            double angle = RNG.nextDouble() * Math.PI * 2.0;
+            double radius = 0.4 + RNG.nextDouble() * 1.2;
+            Vec3d p = center.add(right.multiply(Math.cos(angle) * radius)).add(up.multiply(Math.sin(angle) * radius));
+            world.addParticle(glass, p.x, p.y, p.z, back.x * 0.5, back.y * 0.5, back.z * 0.5);
+        }
+    }
+
+    /** Момент, когда пробиваешь стеклянную стену: кольцо осколков и звук разбитого стекла. */
+    private static void glassBurst(MinecraftClient client, ClientPlayerEntity player) {
+        ClientWorld world = client.world;
+        Vec3d look = player.getRotationVec(1.0f).normalize();
+        Vec3d right = look.crossProduct(new Vec3d(0.0, 1.0, 0.0));
+        if (right.lengthSquared() < 1.0E-4) right = new Vec3d(1.0, 0.0, 0.0);
+        right = right.normalize();
+        Vec3d up = right.crossProduct(look).normalize();
+        Vec3d center = player.getEyePos().add(look.multiply(2.5));
+
+        BlockStateParticleEffect glass = new BlockStateParticleEffect(ParticleTypes.BLOCK, Blocks.GLASS.getDefaultState());
+        for (int i = 0; i < 70; i++) {
+            double angle = RNG.nextDouble() * Math.PI * 2.0;
+            double radius = 0.3 + RNG.nextDouble() * 2.2;
+            Vec3d out = right.multiply(Math.cos(angle)).add(up.multiply(Math.sin(angle)));
+            Vec3d p = center.add(out.multiply(radius));
+            Vec3d v = out.multiply(0.25 + RNG.nextDouble() * 0.35).add(look.multiply(0.15 + RNG.nextDouble() * 0.3));
+            world.addParticle(glass, p.x, p.y, p.z, v.x, v.y, v.z);
+        }
+        for (int i = 0; i < 24; i++) {
+            double angle = RNG.nextDouble() * Math.PI * 2.0;
+            Vec3d out = right.multiply(Math.cos(angle)).add(up.multiply(Math.sin(angle)));
+            Vec3d p = center.add(out.multiply(1.0));
+            Vec3d v = out.multiply(0.5).add(look.multiply(0.2));
+            world.addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z, v.x, v.y, v.z);
+        }
+        client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_GLASS_BREAK, 1.0f));
     }
 
     // ===================== СКИЛЛ 2: СТАРТ И ВЫПУСК =====================
@@ -260,7 +429,7 @@ public class ProjectionClient implements ClientModInitializer {
             moved3d = pos.distanceTo(ProjectionState.lastPos);
         }
         ProjectionState.lastPos = pos;
-        double instant = moved * 20.0;
+        double instant = (ProjectionState.flightActive ? moved3d : moved) * 20.0;
         ProjectionState.measured = ProjectionState.measured * 0.6 + instant * 0.4;
 
         // Скилл 1: упёрся в стену, реальная скорость сильно ниже заданной, сбрасываем разгон
@@ -279,12 +448,22 @@ public class ProjectionClient implements ClientModInitializer {
             }
         }
 
-        // Скилл 1: новый кадр каждый тик, пока бежим достаточно быстро
+        // Кадры-афтеримиджи: скилл 1 на земле (рамки) или проклятый полёт (призраки в позе плавания)
         ProjectionState.tickCounter++;
-        boolean recording = ProjectionState.active && instant >= ProjectionState.FRAME_MIN_SPEED && moved > 1.0E-3;
-        if (recording) {
+        boolean recording = false;
+        if (ProjectionState.flightActive) {
+            if (moved3d > 0.05) {
+                recording = true;
+                ProjectionState.flightFrames++;
+                ProjectionState.frames.addLast(new ProjectionState.Frame(
+                        pos, player.getYaw(), player.getPitch(), ProjectionState.flightFrames, true));
+            }
+        } else if (ProjectionState.active && instant >= ProjectionState.FRAME_MIN_SPEED && moved > 1.0E-3) {
+            recording = true;
             float rotation = (float) Math.toDegrees(Math.atan2(mx, mz));
             ProjectionState.frames.addLast(new ProjectionState.Frame(pos, rotation));
+        }
+        if (recording) {
             while (ProjectionState.frames.size() > ProjectionConfig.frameCount) {
                 ProjectionState.frames.removeFirst();
             }
@@ -402,21 +581,46 @@ public class ProjectionClient implements ClientModInitializer {
             ctx.fill(0, 0, w, h, (a << 24) | 0xBFD9FF);
         }
 
+        drawEnergy(ctx, client, w, h);
+
         if (ProjectionState.skill2Active) {
             drawSkill2Hud(ctx, client, w, h);
         } else if (ProjectionState.active) {
             drawSpeedometer(ctx, client, w, h);
+        } else if (ProjectionState.flightActive) {
+            ctx.drawCenteredTextWithShadow(client.textRenderer, Text.literal("Проклятый полёт"),
+                    w / 2, h - 108, 0xFFCFA8FF);
+        }
+
+        if (ProjectionState.noEnergyTicks > 0) {
+            ctx.drawCenteredTextWithShadow(client.textRenderer, Text.literal("Мало проклятой энергии"),
+                    w / 2, h - 122, 0xFFFF6B6B);
         }
     }
 
+    /** Полоска проклятой энергии над хотбаром. */
+    private static void drawEnergy(DrawContext ctx, MinecraftClient client, int w, int h) {
+        int barW = 100;
+        int barH = 5;
+        int x = w / 2 - barW / 2;
+        int y = h - 62;
+
+        ctx.fill(x - 1, y - 1, x + barW + 1, y + barH + 1, 0xAA000000);
+        int filled = (int) (barW * (ProjectionState.energy / ProjectionState.MAX_ENERGY));
+        ctx.fill(x, y, x + filled, y + barH, 0xFFB45CFF);
+
+        String text = String.format(Locale.ROOT, "Проклятая энергия: %d", (int) ProjectionState.energy);
+        ctx.drawCenteredTextWithShadow(client.textRenderer, Text.literal(text), w / 2, y - 11, 0xFFE0C8FF);
+    }
+
     private static void drawSpeedometer(DrawContext ctx, MinecraftClient client, int w, int h) {
-        double max = ProjectionConfig.maxSpeed;
+        double max = Math.max(ProjectionConfig.maxSpeed, ProjectionState.flightActive ? ProjectionConfig.flightSpeed : 0);
         double shown = Math.min(ProjectionState.measured, max * 1.2);
 
         int barW = 120;
         int barH = 6;
         int x = w / 2 - barW / 2;
-        int y = h - 80;
+        int y = h - 94;
 
         ctx.fill(x - 1, y - 1, x + barW + 1, y + barH + 1, 0xAA000000);
         int filled = (int) (barW * Math.min(1.0, shown / max));
@@ -433,7 +637,7 @@ public class ProjectionClient implements ClientModInitializer {
         int barW = 120;
         int barH = 6;
         int x = w / 2 - barW / 2;
-        int y = h - 80;
+        int y = h - 94;
 
         ctx.fill(x - 1, y - 1, x + barW + 1, y + barH + 1, 0xAA000000);
         ctx.fill(x, y, x + barW * left / total, y + barH, 0xFF4DA6FF);

@@ -2,6 +2,8 @@ package com.dksmp.projection;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.util.math.Vec3d;
 
@@ -29,6 +31,16 @@ public final class ProjectionState {
     public static final double WATER_WALK_SPEED = 30.0;
     /** При какой скорости скилла 1 (блоков в секунду) играет звук ggr. */
     public static final double MAX_SPEED_SOUND_AT = 100.0;
+    /** Максимум проклятой энергии. */
+    public static final double MAX_ENERGY = 100.0;
+    /** Стоимость скиллов (единиц энергии за одно использование). */
+    public static final double COST_SKILL1 = 10.0;
+    public static final double COST_SKILL2 = 30.0;
+    public static final double COST_SKILL3 = 20.0;
+    /** Восстановление: 1 единица в секунду. */
+    public static final double REGEN_PER_TICK = 1.0 / 20.0;
+    /** За каждый удар по живому существу. */
+    public static final double HIT_GAIN = 10.0;
     /** Цвет обводки вокруг тебя во время скилла 2 (RGB). */
     public static final int OUTLINE_COLOR = 0x4DA6FF;
     // =========================================================
@@ -37,26 +49,36 @@ public final class ProjectionState {
     public static final class Frame {
         public final Vec3d pos;
         public final float rotation; // поворот рамки вокруг вертикальной оси, в градусах (скилл 1)
-        public final float bodyYaw;  // куда смотрело тело (призрак скилла 2)
+        public final float bodyYaw;  // куда смотрело тело (призрак)
         public final float phase;    // фаза шага для позы призрака
-        public final boolean ghost;  // true = синий призрачный силуэт (скилл 2), false = рамка (скилл 1)
+        public final float pitch;    // наклон взгляда (для позы плавания)
+        public final boolean swim;   // true = поза плавания (проклятый полёт)
+        public final boolean ghost;  // true = синий призрачный силуэт, false = рамка (скилл 1)
         public int age = 0;
 
         /** Кадр-рамка скилла 1. */
         public Frame(Vec3d pos, float rotation) {
-            this(pos, rotation, 0f, 0f, false);
+            this(pos, rotation, 0f, 0f, 0f, false, false);
         }
 
-        /** Призрак скилла 2. */
+        /** Призрак скилла 2 (стоя). */
         public Frame(Vec3d pos, float rotation, float bodyYaw, float phase) {
-            this(pos, rotation, bodyYaw, phase, true);
+            this(pos, rotation, bodyYaw, phase, 0f, false, true);
         }
 
-        private Frame(Vec3d pos, float rotation, float bodyYaw, float phase, boolean ghost) {
+        /** Призрак проклятого полёта (поза плавания). */
+        public Frame(Vec3d pos, float yaw, float pitch, float phase, boolean swim) {
+            this(pos, yaw, yaw, phase, pitch, swim, true);
+        }
+
+        private Frame(Vec3d pos, float rotation, float bodyYaw, float phase, float pitch,
+                      boolean swim, boolean ghost) {
             this.pos = pos;
             this.rotation = rotation;
             this.bodyYaw = bodyYaw;
             this.phase = phase;
+            this.pitch = pitch;
+            this.swim = swim;
             this.ghost = ghost;
         }
     }
@@ -72,6 +94,15 @@ public final class ProjectionState {
     public static double measured = 0.0;
     /** Угасающие кадры (скилл 1, а также кадры скилла 2 после выпуска). */
     public static final ArrayDeque<Frame> frames = new ArrayDeque<>();
+
+    // --- проклятая энергия ---
+    public static double energy = MAX_ENERGY;
+    /** Сколько тиков показывать надпись "мало энергии". */
+    public static int noEnergyTicks = 0;
+
+    // --- скилл 3: проклятый полёт ---
+    public static boolean flightActive = false;
+    public static int flightFrames = 0;
 
     // --- скилл 1 ---
     public static boolean active = false;
@@ -104,6 +135,10 @@ public final class ProjectionState {
     public static boolean releasing = false;
 
     public static void reset() {
+        energy = MAX_ENERGY;
+        noEnergyTicks = 0;
+        flightActive = false;
+        flightFrames = 0;
         lastPos = null;
         measured = 0.0;
         frames.clear();
@@ -127,6 +162,24 @@ public final class ProjectionState {
         pendingHits.clear();
         hitCooldown = 0;
         releasing = false;
+    }
+
+    /** Списывает энергию за скилл. Если энергии не хватает, скилл не работает. */
+    public static boolean tryPay(double cost) {
+        if (energy + 1.0E-6 >= cost) {
+            energy -= cost;
+            return true;
+        }
+        noEnergyTicks = 40;
+        return false;
+    }
+
+    /** Удар по живому существу возвращает энергию (только удар с полным откатом, чтобы нельзя было накликать). */
+    public static void onHitLanded(PlayerEntity player, Entity target) {
+        if (!(target instanceof LivingEntity)) return;
+        if (releasing || player.getAttackCooldownProgress(0.5f) >= 0.9f) {
+            energy = Math.min(MAX_ENERGY, energy + HIT_GAIN);
+        }
     }
 
     /** Попытка удара во время скилла 2: запоминаем и тратим один кадр. */

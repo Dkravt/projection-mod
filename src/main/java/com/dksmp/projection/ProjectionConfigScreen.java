@@ -29,7 +29,9 @@ public class ProjectionConfigScreen extends Screen {
                 4, 24, ProjectionConfig.frameCount, v -> ProjectionConfig.frameCount = v));
         this.addDrawableChild(new ConfigSlider(x, y + 56, 200, "Скорость скилла 2 (блоков/с)",
                 5, 50, ProjectionConfig.skill2Speed, v -> ProjectionConfig.skill2Speed = v));
-        this.addDrawableChild(new ConfigSlider(x, y + 84, 200, "Пауза между ударами (тики)",
+        this.addDrawableChild(new ConfigSlider(x, y + 84, 200, "Скорость полёта (блоков/с)",
+                5, 60, ProjectionConfig.flightSpeed, v -> ProjectionConfig.flightSpeed = v));
+        this.addDrawableChild(new ConfigSlider(x, y + 112, 200, "Пауза между ударами (тики)",
                 2, 20, ProjectionConfig.hitInterval, v -> ProjectionConfig.hitInterval = v));
 
         this.addDrawableChild(ButtonWidget.builder(Text.literal("Готово"), button -> this.close())

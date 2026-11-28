@@ -6,6 +6,7 @@
     "ClientCommonNetworkHandlerMixin",
     "MinecraftClientMixin",
     "EntityMixin",
-    "ClientPlayerInteractionManagerMixin"
+    "ClientPlayerInteractionManagerMixin",
+    "PlayerEntityMixin"
   ]
 }
