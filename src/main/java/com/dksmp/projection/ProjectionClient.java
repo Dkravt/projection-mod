@@ -234,13 +234,21 @@ public class ProjectionClient implements ClientModInitializer {
         }
 
         // Скилл 1: новый кадр каждый тик, пока бежим достаточно быстро
-        if (ProjectionState.active && instant >= ProjectionState.FRAME_MIN_SPEED && moved > 1.0E-3) {
+        ProjectionState.tickCounter++;
+        boolean recording = ProjectionState.active && instant >= ProjectionState.FRAME_MIN_SPEED && moved > 1.0E-3;
+        if (recording) {
             float rotation = (float) Math.toDegrees(Math.atan2(mx, mz));
             ProjectionState.frames.addLast(new ProjectionState.Frame(pos, rotation));
             while (ProjectionState.frames.size() > ProjectionConfig.frameCount) {
                 ProjectionState.frames.removeFirst();
             }
+            // Звук появления афтеримиджей: один раз в начале шлейфа
+            if (!ProjectionState.trailPlaying && ProjectionState.tickCounter - ProjectionState.lastSoundTick >= 20) {
+                ProjectionSounds.play(client, ProjectionSounds.AFTERIMAGE);
+                ProjectionState.lastSoundTick = ProjectionState.tickCounter;
+            }
         }
+        ProjectionState.trailPlaying = recording;
 
         // Скилл 2
         if (ProjectionState.skill2Active) {
@@ -269,8 +277,13 @@ public class ProjectionClient implements ClientModInitializer {
             if (mx * mx + mz * mz > 1.0E-6) {
                 ProjectionState.lastRotation = (float) Math.toDegrees(Math.atan2(mx, mz));
             }
+            // Звук появления афтеримиджей: когда появился самый первый призрак
+            if (ProjectionState.skill2Frames.isEmpty()) {
+                ProjectionSounds.play(MinecraftClient.getInstance(), ProjectionSounds.AFTERIMAGE);
+            }
             ProjectionState.skill2Used++;
-            ProjectionState.skill2Frames.add(new ProjectionState.Frame(pos, ProjectionState.lastRotation));
+            ProjectionState.skill2Frames.add(new ProjectionState.Frame(
+                    pos, ProjectionState.lastRotation, player.bodyYaw, ProjectionState.skill2Used));
         }
 
         // Кадры закончились: замираем (удары тоже тратят кадры)

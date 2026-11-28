@@ -32,17 +32,38 @@ public final class ProjectionState {
     /** Один кадр-афтеримидж: где ты был и в какую сторону бежал. */
     public static final class Frame {
         public final Vec3d pos;
-        public final float rotation; // поворот рамки вокруг вертикальной оси, в градусах
+        public final float rotation; // поворот рамки вокруг вертикальной оси, в градусах (скилл 1)
+        public final float bodyYaw;  // куда смотрело тело (призрак скилла 2)
+        public final float phase;    // фаза шага для позы призрака
+        public final boolean ghost;  // true = синий призрачный силуэт (скилл 2), false = рамка (скилл 1)
         public int age = 0;
 
+        /** Кадр-рамка скилла 1. */
         public Frame(Vec3d pos, float rotation) {
+            this(pos, rotation, 0f, 0f, false);
+        }
+
+        /** Призрак скилла 2. */
+        public Frame(Vec3d pos, float rotation, float bodyYaw, float phase) {
+            this(pos, rotation, bodyYaw, phase, true);
+        }
+
+        private Frame(Vec3d pos, float rotation, float bodyYaw, float phase, boolean ghost) {
             this.pos = pos;
             this.rotation = rotation;
+            this.bodyYaw = bodyYaw;
+            this.phase = phase;
+            this.ghost = ghost;
         }
     }
 
     // --- общее ---
     public static Vec3d lastPos = null;
+    /** Счётчик тиков (для пауз между звуками). */
+    public static int tickCounter = 0;
+    public static int lastSoundTick = -1000;
+    /** Идёт ли сейчас шлейф кадров скилла 1 (звук играет только в начале шлейфа). */
+    public static boolean trailPlaying = false;
     /** Реально измеренная скорость по земле (блоков в секунду), для спидометра. */
     public static double measured = 0.0;
     /** Угасающие кадры (скилл 1, а также кадры скилла 2 после выпуска). */
@@ -79,6 +100,9 @@ public final class ProjectionState {
         lastPos = null;
         measured = 0.0;
         frames.clear();
+        tickCounter = 0;
+        lastSoundTick = -1000;
+        trailPlaying = false;
         active = false;
         speed = 0.0;
         chargeTicks = 0;
