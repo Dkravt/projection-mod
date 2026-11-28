@@ -24,7 +24,7 @@ public class ProjectionConfigScreen extends Screen {
         int y = this.height / 6;
 
         this.addDrawableChild(new ConfigSlider(x, y, 200, "Макс. скорость (блоков/с)",
-                10, 50, ProjectionConfig.maxSpeed, v -> ProjectionConfig.maxSpeed = v));
+                10, 100, ProjectionConfig.maxSpeed, v -> ProjectionConfig.maxSpeed = v));
         this.addDrawableChild(new ConfigSlider(x, y + 28, 200, "Кадров-афтеримиджей",
                 4, 24, ProjectionConfig.frameCount, v -> ProjectionConfig.frameCount = v));
         this.addDrawableChild(new ConfigSlider(x, y + 56, 200, "Скорость скилла 2 (блоков/с)",

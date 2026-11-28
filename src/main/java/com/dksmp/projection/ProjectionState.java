@@ -25,6 +25,10 @@ public final class ProjectionState {
     public static final int CHARGE_SECONDS = 5;
     /** Во сколько раз быстрее разгон во время заряда. */
     public static final double CHARGE_ACCEL_MULT = 3.0;
+    /** С какой скорости (блоков в секунду) можно бегать по воде (скиллы 1 и 2). */
+    public static final double WATER_WALK_SPEED = 30.0;
+    /** При какой скорости скилла 1 (блоков в секунду) играет звук ggr. */
+    public static final double MAX_SPEED_SOUND_AT = 100.0;
     /** Цвет обводки вокруг тебя во время скилла 2 (RGB). */
     public static final int OUTLINE_COLOR = 0x4DA6FF;
     // =========================================================
@@ -72,6 +76,9 @@ public final class ProjectionState {
     // --- скилл 1 ---
     public static boolean active = false;
     public static double speed = 0.0;
+    /** Достигнута ли скорость для звука ggr (чтобы звук играл один раз за разгон). */
+    public static boolean maxSpeedReached = false;
+    public static int lastMaxSoundTick = -1000;
     /** Сколько тиков ещё идёт заряд (скилл 1 включён в прыжке). */
     public static int chargeTicks = 0;
     /** Сколько тиков ещё длится вспышка света при заряде. */
@@ -107,6 +114,8 @@ public final class ProjectionState {
         speed = 0.0;
         chargeTicks = 0;
         flashTicks = 0;
+        maxSpeedReached = false;
+        lastMaxSoundTick = -1000;
         skill2Active = false;
         skill2Frozen = false;
         skill2Used = 0;

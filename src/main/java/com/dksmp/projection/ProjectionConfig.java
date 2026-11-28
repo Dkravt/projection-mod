@@ -11,8 +11,8 @@ import java.nio.file.Path;
 /** Простые настройки мода. Файл: папка config/projection.json */
 public final class ProjectionConfig {
 
-    /** Максимальная скорость скилла 1 в блоках в секунду (10..50). */
-    public static int maxSpeed = 50;
+    /** Максимальная скорость скилла 1 в блоках в секунду (10..100). */
+    public static int maxSpeed = 100;
     /** Сколько кадров-афтеримиджей показывать за тобой (4..24). Меньше = меньше нагрузка на слабый ПК. */
     public static int frameCount = 24;
     /** Скорость движения во время скилла 2 (5..50 блоков в секунду). */
@@ -23,7 +23,7 @@ public final class ProjectionConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private static class Data {
-        int maxSpeed = 50;
+        int maxSpeed = 100;
         int frameCount = 24;
         int skill2Speed = 20;
         int hitInterval = 10;
@@ -42,7 +42,7 @@ public final class ProjectionConfig {
         try {
             Data d = GSON.fromJson(Files.readString(p), Data.class);
             if (d != null) {
-                maxSpeed = clamp(d.maxSpeed, 10, 50);
+                maxSpeed = clamp(d.maxSpeed, 10, 100);
                 frameCount = clamp(d.frameCount, 4, 24);
                 skill2Speed = clamp(d.skill2Speed, 5, 50);
                 hitInterval = clamp(d.hitInterval, 2, 20);

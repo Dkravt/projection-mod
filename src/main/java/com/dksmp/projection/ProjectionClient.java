@@ -11,11 +11,15 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.Entity;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.fluid.FluidState;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
 
@@ -67,10 +71,42 @@ public class ProjectionClient implements ClientModInitializer {
         if (ProjectionState.chargeTicks > 0) ProjectionState.chargeTicks--;
         if (ProjectionState.flashTicks > 0) ProjectionState.flashTicks--;
 
+        // Хождение по воде: когда скорость скилла от 30 блоков в секунду
+        double effective = ProjectionState.skill2Active
+                ? (ProjectionState.skill2Frozen ? 0.0 : ProjectionConfig.skill2Speed)
+                : (ProjectionState.active ? ProjectionState.speed : 0.0);
+        if (effective >= ProjectionState.WATER_WALK_SPEED) {
+            waterWalk(player, client.world);
+        }
+
         if (ProjectionState.skill2Active) {
             driveSkill2(player);
         } else if (ProjectionState.active) {
             driveSkill1(player);
+        }
+    }
+
+    /** Ставит тебя на поверхность воды, чтобы можно было бежать по ней. */
+    private static void waterWalk(ClientPlayerEntity player, ClientWorld world) {
+        if (player.isSneaking() || player.hasVehicle() || player.isFallFlying()) return; // присел: можно нырнуть
+        Vec3d vel = player.getVelocity();
+        if (vel.y > 0.2) return; // идёт прыжок вверх
+
+        BlockPos feet = BlockPos.ofFloored(player.getX(), player.getY(), player.getZ());
+        for (int dy = 0; dy >= -1; dy--) {
+            BlockPos p = feet.add(0, dy, 0);
+            FluidState fluid = world.getFluidState(p);
+            if (!fluid.isIn(FluidTags.WATER)) continue;
+            if (!world.getFluidState(p.up()).isEmpty()) return; // над этой водой ещё вода: слишком глубоко
+
+            double surface = p.getY() + fluid.getHeight(world, p);
+            double y = player.getY();
+            if (y <= surface + 0.2 && y >= surface - 0.9) {
+                player.setPosition(player.getX(), surface, player.getZ());
+                player.setVelocity(vel.x, Math.max(0.0, vel.y), vel.z);
+                player.setOnGround(true);
+            }
+            return;
         }
     }
 
@@ -90,14 +126,14 @@ public class ProjectionClient implements ClientModInitializer {
         }
     }
 
-    private static boolean cannotDrive(ClientPlayerEntity player) {
-        // В воде, на элитрах, в транспорте и пригнувшись скиллы не мешают
+    private static boolean cannotDrive(ClientPlayerEntity player, boolean waterOk) {
+        // В воде (если не бежим по ней), на элитрах, в транспорте и пригнувшись скиллы не мешают
         return player.isFallFlying() || player.hasVehicle() || player.isSneaking()
-                || player.isTouchingWater() || player.isInLava();
+                || (!waterOk && player.isTouchingWater()) || player.isInLava();
     }
 
     private static void driveSkill1(ClientPlayerEntity player) {
-        if (cannotDrive(player)) {
+        if (cannotDrive(player, ProjectionState.speed >= ProjectionState.WATER_WALK_SPEED)) {
             ProjectionState.speed = 0.0;
             return;
         }
@@ -119,13 +155,23 @@ public class ProjectionClient implements ClientModInitializer {
             ProjectionState.speed = Math.max(0.0, ProjectionState.speed - accel * 3.0);
         }
 
+        // Разогнался до 100 блоков в секунду: играет звук ggr (один раз за разгон)
+        boolean atTop = ProjectionState.speed >= ProjectionState.MAX_SPEED_SOUND_AT;
+        if (atTop && !ProjectionState.maxSpeedReached
+                && ProjectionState.tickCounter - ProjectionState.lastMaxSoundTick >= 120) {
+            ProjectionSounds.play(MinecraftClient.getInstance(), ProjectionSounds.MAX_SPEED);
+            ProjectionState.lastMaxSoundTick = ProjectionState.tickCounter;
+        }
+        ProjectionState.maxSpeedReached = atTop;
+
         if (moving && ProjectionState.speed > ProjectionState.BASE_SPEED * 1.1) {
             applyGroundVelocity(player, forward, sideways, ProjectionState.speed);
         }
     }
 
     private static void driveSkill2(ClientPlayerEntity player) {
-        if (ProjectionState.skill2Frozen || cannotDrive(player)) return;
+        if (ProjectionState.skill2Frozen
+                || cannotDrive(player, ProjectionConfig.skill2Speed >= ProjectionState.WATER_WALK_SPEED)) return;
 
         float forward = player.input.movementForward;
         float sideways = player.input.movementSideways;

@@ -1,5 +1,8 @@
 {
   "afterimage": {
     "sounds": ["projection:afterimage"]
+  },
+  "maxspeed": {
+    "sounds": ["projection:maxspeed"]
   }
 }
