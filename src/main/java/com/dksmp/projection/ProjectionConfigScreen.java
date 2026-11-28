@@ -21,12 +21,16 @@ public class ProjectionConfigScreen extends Screen {
     @Override
     protected void init() {
         int x = this.width / 2 - 100;
-        int y = this.height / 4;
+        int y = this.height / 6;
 
         this.addDrawableChild(new ConfigSlider(x, y, 200, "Макс. скорость (блоков/с)",
                 10, 50, ProjectionConfig.maxSpeed, v -> ProjectionConfig.maxSpeed = v));
         this.addDrawableChild(new ConfigSlider(x, y + 28, 200, "Кадров-афтеримиджей",
                 4, 24, ProjectionConfig.frameCount, v -> ProjectionConfig.frameCount = v));
+        this.addDrawableChild(new ConfigSlider(x, y + 56, 200, "Скорость скилла 2 (блоков/с)",
+                5, 50, ProjectionConfig.skill2Speed, v -> ProjectionConfig.skill2Speed = v));
+        this.addDrawableChild(new ConfigSlider(x, y + 84, 200, "Пауза между ударами (тики)",
+                2, 20, ProjectionConfig.hitInterval, v -> ProjectionConfig.hitInterval = v));
 
         this.addDrawableChild(ButtonWidget.builder(Text.literal("Готово"), button -> this.close())
                 .dimensions(x, this.height - 40, 200, 20)

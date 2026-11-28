@@ -11,16 +11,22 @@ import java.nio.file.Path;
 /** Простые настройки мода. Файл: папка config/projection.json */
 public final class ProjectionConfig {
 
-    /** Максимальная скорость в блоках в секунду (10..50). */
+    /** Максимальная скорость скилла 1 в блоках в секунду (10..50). */
     public static int maxSpeed = 50;
     /** Сколько кадров-афтеримиджей показывать за тобой (4..24). Меньше = меньше нагрузка на слабый ПК. */
     public static int frameCount = 24;
+    /** Скорость движения во время скилла 2 (5..50 блоков в секунду). */
+    public static int skill2Speed = 20;
+    /** Пауза между запомненными ударами при выпуске (тики, 2..20). 10 тиков = неуязвимость цели после удара. */
+    public static int hitInterval = 10;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private static class Data {
         int maxSpeed = 50;
         int frameCount = 24;
+        int skill2Speed = 20;
+        int hitInterval = 10;
     }
 
     private static Path path() {
@@ -38,6 +44,8 @@ public final class ProjectionConfig {
             if (d != null) {
                 maxSpeed = clamp(d.maxSpeed, 10, 50);
                 frameCount = clamp(d.frameCount, 4, 24);
+                skill2Speed = clamp(d.skill2Speed, 5, 50);
+                hitInterval = clamp(d.hitInterval, 2, 20);
             }
         } catch (Exception e) {
             // Битый файл настроек: остаёмся на значениях по умолчанию
@@ -48,6 +56,8 @@ public final class ProjectionConfig {
         Data d = new Data();
         d.maxSpeed = maxSpeed;
         d.frameCount = frameCount;
+        d.skill2Speed = skill2Speed;
+        d.hitInterval = hitInterval;
         try {
             Files.writeString(path(), GSON.toJson(d));
         } catch (IOException e) {

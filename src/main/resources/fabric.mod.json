@@ -3,7 +3,7 @@
   "id": "projection",
   "version": "${version}",
   "name": "Projection Sorcery",
-  "description": "Naoya style projection sorcery: speed build-up with 24-frame afterimages.",
+  "description": "Naoya style projection sorcery: speed build-up with 24-frame afterimages and a frozen frame mode.",
   "authors": ["DK"],
   "license": "All-Rights-Reserved",
   "icon": "assets/projection/icon.png",
@@ -12,6 +12,7 @@
     "client": ["com.dksmp.projection.ProjectionClient"],
     "modmenu": ["com.dksmp.projection.ProjectionModMenu"]
   },
+  "mixins": ["projection.mixins.json"],
   "depends": {
     "fabricloader": ">=0.15.11",
     "minecraft": "~1.21",

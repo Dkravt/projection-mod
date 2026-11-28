@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "com.dksmp.projection.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientCommonNetworkHandlerMixin",
+    "MinecraftClientMixin",
+    "EntityMixin",
+    "ClientPlayerInteractionManagerMixin"
+  ]
+}
