@@ -34,9 +34,20 @@ public class ProjectionConfigScreen extends Screen {
         this.addDrawableChild(new ConfigSlider(x, y + 112, 200, "Пауза между ударами (тики)",
                 2, 20, ProjectionConfig.hitInterval, v -> ProjectionConfig.hitInterval = v));
 
+        this.addDrawableChild(ButtonWidget.builder(energyLabel(), button -> {
+                    ProjectionConfig.showEnergy = !ProjectionConfig.showEnergy;
+                    button.setMessage(energyLabel());
+                })
+                .dimensions(x, y + 140, 200, 20)
+                .build());
+
         this.addDrawableChild(ButtonWidget.builder(Text.literal("Готово"), button -> this.close())
                 .dimensions(x, this.height - 40, 200, 20)
                 .build());
+    }
+
+    private static Text energyLabel() {
+        return Text.literal("Полоска проклятой энергии: " + (ProjectionConfig.showEnergy ? "ВКЛ" : "ВЫКЛ"));
     }
 
     @Override

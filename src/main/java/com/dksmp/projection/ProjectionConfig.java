@@ -19,6 +19,8 @@ public final class ProjectionConfig {
     public static int skill2Speed = 20;
     /** Скорость проклятого полёта (блоков в секунду, 5..60). */
     public static int flightSpeed = 25;
+    /** Показывать ли полоску проклятой энергии над хотбаром (сама энергия работает в любом случае). */
+    public static boolean showEnergy = true;
     /** Пауза между запомненными ударами при выпуске (тики, 2..20). 10 тиков = неуязвимость цели после удара. */
     public static int hitInterval = 10;
 
@@ -29,6 +31,7 @@ public final class ProjectionConfig {
         int frameCount = 24;
         int skill2Speed = 20;
         int flightSpeed = 25;
+        boolean showEnergy = true;
         int hitInterval = 10;
     }
 
@@ -49,6 +52,7 @@ public final class ProjectionConfig {
                 frameCount = clamp(d.frameCount, 4, 24);
                 skill2Speed = clamp(d.skill2Speed, 5, 50);
                 flightSpeed = clamp(d.flightSpeed, 5, 60);
+                showEnergy = d.showEnergy;
                 hitInterval = clamp(d.hitInterval, 2, 20);
             }
         } catch (Exception e) {
@@ -62,6 +66,7 @@ public final class ProjectionConfig {
         d.frameCount = frameCount;
         d.skill2Speed = skill2Speed;
         d.flightSpeed = flightSpeed;
+        d.showEnergy = showEnergy;
         d.hitInterval = hitInterval;
         try {
             Files.writeString(path(), GSON.toJson(d));

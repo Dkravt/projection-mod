@@ -581,7 +581,9 @@ public class ProjectionClient implements ClientModInitializer {
             ctx.fill(0, 0, w, h, (a << 24) | 0xBFD9FF);
         }
 
-        drawEnergy(ctx, client, w, h);
+        if (ProjectionConfig.showEnergy) {
+            drawEnergy(ctx, client, w, h);
+        }
 
         if (ProjectionState.skill2Active) {
             drawSkill2Hud(ctx, client, w, h);
